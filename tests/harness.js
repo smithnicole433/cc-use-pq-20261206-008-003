@@ -105,6 +105,27 @@ export async function fixture(t, { leaseMilliseconds = 15_000 } = {}) {
   };
   const claim = (screen, exhibit = 'garden') => request(screen.name, 'offers/' + exhibit, 'POST');
   const state = (screen, exhibit = 'garden') => request(screen.name, 'screens/' + exhibit);
+  const preset = (screen, exhibit = 'garden') => request(screen.name, 'presets/' + exhibit, 'POST');
+  const getOldPreset = (screen, presetId) => request(screen.name, 'presets/' + presetId + '/package');
+  const monitor = (screen, exhibit = 'garden') =>
+    request('keeper', 'terminals/' + screen.name + '/screens/' + exhibit);
+  const seal = (manifest) => request('sender', 'manifests/' + manifest.digest + '/seal', 'POST', {});
+  const schedule = (showAt, venue = 'north', exhibit = 'garden') =>
+    request('sender', 'channels/' + venue + '/' + exhibit + '/schedule', 'POST', { showAt });
+  const unseal = (screen, presetId) => request(screen.name, 'unseals', 'POST', { preset: presetId });
+  const revoke = (grant, reason = 'Playback permission withdrawn') =>
+    request('keeper', 'unseals/' + grant + '/revoke', 'POST', { reason });
+  const downloadSealed = async (screen, presetView) => {
+    const transport = client(screen.name);
+    const bytes = new Map();
+    for (const sealed of presetView.sealed.items) {
+      const slot = presetView.manifest.body.items.find(entry => entry.digest === sealed.digest);
+      bytes.set(sealed.digest, await transport.sealedSegment(presetView.preset,
+        { slot: slot.slot, sealedDigest: sealed.sealedDigest, sealedSize: sealed.sealedSize },
+        0, sealed.sealedSize - 1));
+    }
+    return bytes;
+  };
   const agent = (screen, trusted = [studio], transport = client(screen.name)) => terminalAgent({
     terminal: screen.name, keyId: screen.keyId, privateKey: screen.privateKey,
     trustedKeys: new Map(trusted.map(key => [key.keyId, key.publicKey])),
@@ -124,6 +145,7 @@ export async function fixture(t, { leaseMilliseconds = 15_000 } = {}) {
   return {
     location, root, tokens, secret, request, client, content, operator, channel, curator,
     enroll, studio, draft, review, promote, withdraw, release, claim, state, agent, replay, audit,
+    preset, monitor, seal, schedule, unseal, revoke, downloadSealed, getOldPreset,
     advance: delta => { now += delta; },
     address: () => running.address,
     stop: () => running.close(),
